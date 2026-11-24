@@ -2208,3 +2208,43 @@ body.light-theme .help-icon::after {
     padding: 4px 12px;
     font-size: 0.78rem;
 }
+
+/* Pastas por lote: caixa nas Configurações, seletor de lote no topo e faixa na cor do lote nos caminhos */
+.pref-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pref-exemplo {
+    color: var(--text-secondary);
+}
+
+.pref-hint {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    margin: -4px 0 0 32px;
+}
+
+.head-acoes {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.input-with-button-sm input.lote-733 {
+    box-shadow: inset 3px 0 0 #fbbf24;
+}
+
+.input-with-button-sm input.lote-734 {
+    box-shadow: inset 3px 0 0 #34d399;
+}
+
+.segmented-lg button small.pasta-lote {
+    font-family: 'Cascadia Code', 'Consolas', monospace;
+    font-size: 0.72rem;
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}

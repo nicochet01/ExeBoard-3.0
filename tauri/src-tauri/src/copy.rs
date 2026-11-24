@@ -585,13 +585,13 @@ fn eh_tmp_do_exeboard(nome: &str) -> bool {
     (1..=8).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-/// Apaga os `.tmp` órfãos (parados há mais de 1 hora) das três pastas de destino configuradas.
+/// Apaga os `.tmp` órfãos (parados há mais de 1 hora) das pastas de destino configuradas (as do 734 também, quando há uma pasta para cada lote).
 pub fn limpar_temporarios(app: AppHandle) {
     tauri::async_runtime::spawn_blocking(move || {
         let cfg = app.state::<AppState>().config.snapshot();
         let c = cfg.get("CAMINHOS").cloned().unwrap_or(Value::Null);
         let mut raizes: Vec<String> = Vec::new();
-        for k in ["PASTA_CLIENT", "PASTA_SERVER", "PASTA_DADOS"] {
+        for k in ["PASTA_CLIENT", "PASTA_SERVER", "PASTA_DADOS", "PASTA_CLIENT_734", "PASTA_SERVER_734", "PASTA_DADOS_734"] {
             let p = str_of(&c, k);
             if !p.is_empty() && !p.contains("Informe") && !raizes.iter().any(|r| norm_path(r) == norm_path(&p)) {
                 raizes.push(p);

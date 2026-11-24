@@ -326,6 +326,7 @@ function renderLists() {
     // Aba 3 - Configurações
     const cfgC = document.getElementById('cfgClientes'); cfgC.innerHTML = '';
     clientList.forEach((cli, idx) => {
+        if (!perfilVisivel(cli)) return; // só os do lote escolhido no seletor (e os "Ambos"); idx segue sendo o índice real
         cfgC.innerHTML += `
             <div class="list-item" style="display:flex; justify-content: space-between; width: 100%;">
                 <label class="custom-checkbox">
@@ -345,6 +346,7 @@ function renderLists() {
 
     const cfgS = document.getElementById('cfgServidores'); cfgS.innerHTML = '';
     serverList.forEach((srv, idx) => {
+        if (!perfilVisivel(srv)) return; // só os do lote escolhido no seletor (e os "Ambos")
         const isNative = srv.IsPureService;
         cfgS.innerHTML += `
             <div class="list-item" style="display:flex; justify-content: space-between; width: 100%;">
@@ -429,7 +431,7 @@ document.addEventListener('change', (e) => {
 });
 ['txtDestinoClientes', 'txtDestinoServidores', 'txtDestinoAtualizadores'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) el.addEventListener('input', atualizarResumoCopia);
+    if (el) el.addEventListener('input', () => { atualizarResumoCopia(); if (pastasPorLote) atualizarSeletorPerfil(); });
 });
 
 window.editSubfolder = (type, index, onFinish) => {
@@ -577,9 +579,15 @@ async function init() {
 
     let cfg = fullConfig.CAMINHOS || {};
     document.getElementById('edtCaminhoBranch').value = cfg.DE || '';
-    document.getElementById('txtDestinoClientes').value = cfg.PASTA_CLIENT || '';
-    document.getElementById('txtDestinoServidores').value = cfg.PASTA_SERVER || '';
-    document.getElementById('txtDestinoAtualizadores').value = cfg.PASTA_DADOS || '';
+    // Destinos: o 733 (ou a pasta única) nas chaves de sempre; o 734 nas mesmas com "_734"
+    pastasPorLote = cfg.PASTAS_POR_LOTE === '1';
+    destinosLote = {
+        '733': { cli: cfg.PASTA_CLIENT || '', srv: cfg.PASTA_SERVER || '', dados: cfg.PASTA_DADOS || '' },
+        '734': { cli: cfg.PASTA_CLIENT_734 || '', srv: cfg.PASTA_SERVER_734 || '', dados: cfg.PASTA_DADOS_734 || '' },
+    };
+    loteNosCampos = null;
+    notaPastasLote = '';
+    escreverCamposDestino(destinosLote['733']);
 
     // Load Bitbucket Config
     let bb = fullConfig.BITBUCKET || {};
@@ -629,7 +637,7 @@ async function init() {
     // Perfil ativo (o último usado); ausente ou inválido -> 734
     const perfilSalvo = fullConfig.GERAL && fullConfig.GERAL.PERFIL_ATIVO;
     perfilAtivo = (perfilSalvo === '733' || perfilSalvo === '734') ? perfilSalvo : '734';
-    atualizarSeletorPerfil();
+    mostrarDestinosDoLote(perfilAtivo); // com uma pasta para cada lote, os campos mostram os caminhos do lote ativo
 
     appendLog('Renderizando listas...', '#89b4fa', 'copiar');
     renderLists();
@@ -668,6 +676,7 @@ async function init() {
 
     // Se a pasta da Branch já veio preenchida da última sessão, confere a idade dos executáveis
     checkBranchExeAge();
+    verificarAvisoPastasPorLote(); // 734 instalado em outra pasta? sugere uma pasta para cada lote
 }
 
 
@@ -779,11 +788,247 @@ window.serverRowAction = async (action, btn) => {
     }
 };
 
+// ==== Pastas de destino por lote ====
+// Quem tem uma instalação para cada lote (ex.: C:\Viasoft = 733 e C:\ViasoftTMS = 734) marca "Tenho uma pasta para cada
+// lote" nas Configurações. Os três campos de destino continuam sendo os mesmos (tudo que lê os destinos lê deles): eles
+// passam a mostrar os caminhos do lote ativo e trocam junto com o lote (seletor, troca automática pela branch, repetir
+// última cópia). Na configuração, o 733 (ou a pasta única) usa as chaves de sempre (PASTA_CLIENT, PASTA_SERVER,
+// PASTA_DADOS) e o 734 as mesmas com "_734"; CAMINHOS.PASTAS_POR_LOTE = "1" liga o modo.
+const CAMPOS_DESTINO = { cli: 'txtDestinoClientes', srv: 'txtDestinoServidores', dados: 'txtDestinoAtualizadores' };
+const CHAVES_DESTINO = { cli: 'PASTA_CLIENT', srv: 'PASTA_SERVER', dados: 'PASTA_DADOS' };
+const SUBPASTA_DESTINO = { cli: '\\Client', srv: '\\Server', dados: '\\Dados' };
+let pastasPorLote = false;
+let destinosLote = { '733': { cli: '', srv: '', dados: '' }, '734': { cli: '', srv: '', dados: '' } };
+let loteNosCampos = null; // de qual lote são os caminhos que estão nos campos (null = uma pasta só)
+let notaPastasLote = '';  // explicação extra na dica (ex.: "preenchemos o 734 com C:\ViasoftTMS")
+
+const lerCamposDestino = () => {
+    const d = {};
+    for (const k in CAMPOS_DESTINO) d[k] = ((document.getElementById(CAMPOS_DESTINO[k]) || {}).value || '').trim();
+    return d;
+};
+const escreverCamposDestino = (d) => {
+    for (const k in CAMPOS_DESTINO) {
+        const el = document.getElementById(CAMPOS_DESTINO[k]);
+        if (el) el.value = (d && d[k]) || '';
+    }
+};
+const destinoVazio = (d) => !d || !(d.cli || d.srv || d.dados);
+function guardarCamposNoLote() { if (pastasPorLote && loteNosCampos) destinosLote[loteNosCampos] = lerCamposDestino(); }
+
+// Pasta "raiz" de uma instalação: a pasta acima de Client (C:\ViasoftTMS\Client -> C:\ViasoftTMS)
+function raizDoLote(d) {
+    const cli = String((d && d.cli) || '').trim().replace(/[\\/]+$/, '');
+    if (!cli) return '';
+    const i = cli.lastIndexOf('\\');
+    return i > 2 ? cli.slice(0, i) : cli;
+}
+
+// Os mesmos caminhos, trocando a raiz da instalação (C:\Viasoft\Client -> C:\ViasoftTMS\Client)
+function trocarRaizDestino(d, novaRaiz) {
+    const base = raizDoLote(d).toLowerCase();
+    const r = {};
+    for (const k in CAMPOS_DESTINO) {
+        const v = (d && d[k]) || '';
+        if (base && v.toLowerCase().startsWith(base + '\\')) r[k] = novaRaiz + v.slice(base.length);
+        else if (!v || !base) r[k] = novaRaiz + SUBPASTA_DESTINO[k];
+        else r[k] = v;
+    }
+    return r;
+}
+
+// Mostra nos campos os caminhos do lote (no modo uma pasta para cada lote) e a faixa na cor do lote
+function mostrarDestinosDoLote(lote) {
+    if (pastasPorLote && loteNosCampos !== lote) {
+        guardarCamposNoLote();
+        escreverCamposDestino(destinosLote[lote]);
+        loteNosCampos = lote;
+    }
+    for (const k in CAMPOS_DESTINO) {
+        const el = document.getElementById(CAMPOS_DESTINO[k]);
+        if (!el) continue;
+        el.classList.toggle('lote-733', pastasPorLote && lote === '733');
+        el.classList.toggle('lote-734', pastasPorLote && lote === '734');
+    }
+    const chk = document.getElementById('chkPastasPorLote');
+    if (chk) chk.checked = pastasPorLote;
+    const hint = document.getElementById('pastasPorLoteHint');
+    if (hint) {
+        hint.style.display = pastasPorLote ? 'block' : 'none';
+        hint.textContent = '';
+        hint.append('Os caminhos e a lista abaixo são do ');
+        const b = document.createElement('b');
+        b.textContent = 'Lote ' + lote;
+        hint.append(b, '. Troque o lote no seletor acima para ver e editar os do outro.');
+        if (notaPastasLote) hint.append(' ' + notaPastasLote);
+    }
+    atualizarSeletorPerfil();
+    atualizarResumoCopia();
+}
+
+// Procura instalações do Viasoft lado a lado (C:\Viasoft, C:\ViasoftTMS...) e diz qual parece ser de cada lote: a do
+// 734 tem exe de cliente do 734 e nenhum do 733; a do 733 tem exe do 733. Se não achar as duas, devolve null.
+async function detectarInstalacoesPorLote() {
+    if (!window.api || !window.api.procurarInstalacoesViasoft) return null;
+    const raizAtual = raizDoLote(pastasPorLote ? destinosLote['733'] : lerCamposDestino()) || 'C:\\Viasoft';
+    const i = raizAtual.lastIndexOf('\\');
+    const mae = i >= 2 ? raizAtual.slice(0, i + 1) : 'C:\\';
+    const nomes = (lote, extra) => [...new Set(clientList.filter(c => c.Perfil === lote).map(c => c.Nome).concat(extra))];
+    const exes733 = nomes('733', ['Agro3C.exe']);
+    const exes734 = nomes('734', ['AgroX.exe']);
+    let achadas = [];
+    try { achadas = await window.api.procurarInstalacoesViasoft(mae, exes733.concat(exes734)); } catch (e) { return null; }
+    if (!Array.isArray(achadas)) return null;
+    const tem = (a, lista) => (a.exes || []).some(x => lista.some(n => n.toLowerCase() === String(x).toLowerCase()));
+    const igual = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+    const com733 = achadas.filter(a => tem(a, exes733));
+    const com734 = achadas.filter(a => tem(a, exes734) && !tem(a, exes733));
+    if (!com733.length || !com734.length) return null;
+    const a733 = com733.find(a => igual(a.raiz, raizAtual)) || com733.find(a => !tem(a, exes734)) || com733[0];
+    const a734 = com734.find(a => !igual(a.raiz, a733.raiz));
+    if (!a734) return null;
+    const exe734 = (a734.exes || []).find(x => exes734.some(n => igual(n, x))) || a734.exes[0];
+    return { r733: a733.raiz, r734: a734.raiz, exe734 };
+}
+
+// Liga "uma pasta para cada lote": os caminhos de hoje ficam com o lote da instalação deles e o outro lote é
+// preenchido com a outra instalação encontrada (ou com os mesmos caminhos, para a pessoa ajustar).
+async function ligarPastasPorLote(instalacoes) {
+    if (pastasPorLote) return;
+    const atual = lerCamposDestino();
+    const inst = instalacoes === undefined ? await detectarInstalacoesPorLote() : instalacoes;
+    notaPastasLote = '';
+    if (inst) {
+        const raiz = raizDoLote(atual);
+        if (raiz && raiz.toLowerCase() === inst.r734.toLowerCase()) {
+            destinosLote['734'] = atual;
+            destinosLote['733'] = trocarRaizDestino(atual, inst.r733);
+            notaPastasLote = `O Lote 733 foi preenchido com ${inst.r733}. Confira e clique em Salvar Alterações.`;
+        } else {
+            destinosLote['733'] = destinoVazio(atual) ? trocarRaizDestino(atual, inst.r733) : atual;
+            if (destinoVazio(destinosLote['734'])) destinosLote['734'] = trocarRaizDestino(destinosLote['733'], inst.r734);
+            notaPastasLote = `O Lote 734 foi preenchido com ${inst.r734}, onde está o ${inst.exe734}. Confira e clique em Salvar Alterações.`;
+        }
+    } else {
+        destinosLote['733'] = atual;
+        if (destinoVazio(destinosLote['734'])) {
+            destinosLote['734'] = { ...atual };
+            if (!destinoVazio(atual)) notaPastasLote = 'O Lote 734 começou com os mesmos caminhos do 733: troque para as pastas dele e clique em Salvar Alterações.';
+        }
+    }
+    pastasPorLote = true;
+    loteNosCampos = null; // os campos ainda mostram "atual": o mostrar abaixo escreve os do lote ativo
+    escreverCamposDestino(destinosLote[perfilAtivo]);
+    loteNosCampos = perfilAtivo;
+    mostrarDestinosDoLote(perfilAtivo);
+}
+
+// Desliga: volta a uma pasta só (a do 733). Os caminhos do 734 ficam guardados para quando ligar de novo.
+function desligarPastasPorLote() {
+    if (!pastasPorLote) return;
+    guardarCamposNoLote();
+    pastasPorLote = false;
+    loteNosCampos = null;
+    notaPastasLote = '';
+    escreverCamposDestino(destinosLote['733']);
+    mostrarDestinosDoLote(perfilAtivo);
+}
+
+document.getElementById('chkPastasPorLote')?.addEventListener('change', async (e) => {
+    if (e.target.checked) await ligarPastasPorLote(); else desligarPastasPorLote();
+    markUnsaved();
+});
+
+// Aviso na tela inicial para quem já usa o ExeBoard com uma pasta só e tem o 734 instalado em outra pasta.
+// Some quando a pessoa escolhe; "Não, uso uma pasta só" fica gravado (GERAL.AVISO_PASTAS_LOTE = "nao").
+let avisoPastasLoteVerificado = false;
+async function verificarAvisoPastasPorLote() {
+    if (avisoPastasLoteVerificado) return;
+    avisoPastasLoteVerificado = true;
+    const box = document.getElementById('pastaLoteAviso');
+    if (!box || pastasPorLote || tutorialStep !== 0) return;
+    if (fullConfig.GERAL && fullConfig.GERAL.AVISO_PASTAS_LOTE === 'nao') return;
+    if (destinoVazio(lerCamposDestino())) return;
+    const inst = await detectarInstalacoesPorLote();
+    if (!inst || pastasPorLote) return;
+    const raizAtual = raizDoLote(lerCamposDestino());
+    if (!raizAtual || raizAtual.toLowerCase() === inst.r734.toLowerCase()) return;
+
+    box.textContent = '';
+    const title = document.createElement('div');
+    title.className = 'age-warning-title';
+    title.textContent = `O Lote 734 parece estar instalado em ${inst.r734}`;
+    const hint = document.createElement('div');
+    hint.className = 'age-warning-hint';
+    hint.textContent = `Hoje o ExeBoard copia os dois lotes para ${raizAtual}. Se nesta máquina cada lote tem a sua pasta, use uma pasta para cada lote.`;
+    const acoes = document.createElement('div');
+    acoes.className = 'aviso-acoes';
+    const usar = document.createElement('button');
+    usar.type = 'button';
+    usar.className = 'btn-secondary age-warning-action';
+    usar.textContent = 'Usar uma pasta para cada lote';
+    usar.onclick = async () => {
+        box.style.display = 'none';
+        document.getElementById('btnOpenSettings').click();
+        await ligarPastasPorLote(inst);
+        markUnsaved();
+    };
+    const nao = document.createElement('button');
+    nao.type = 'button';
+    nao.className = 'btn-ghost age-warning-action';
+    nao.textContent = 'Não, uso uma pasta só';
+    nao.onclick = () => {
+        box.style.display = 'none';
+        if (!fullConfig.GERAL) fullConfig.GERAL = {};
+        fullConfig.GERAL.AVISO_PASTAS_LOTE = 'nao';
+        window.api.saveConfigSection('GERAL', fullConfig.GERAL).catch(() => {});
+    };
+    acoes.append(usar, nao);
+    box.append(title, hint, acoes);
+    box.style.display = 'block';
+}
+
+// Tutorial: antes de pedir os caminhos, pergunta se há uma pasta para cada lote
+async function perguntarInstalacaoNoTutorial() {
+    const inst = await detectarInstalacoesPorLote();
+    const modal = document.getElementById('customModal');
+    const titleEl = document.getElementById('modalTitle');
+    const bodyEl = document.getElementById('modalBody');
+    const btnOk = document.getElementById('modalBtnOk');
+    const btnCancel = document.getElementById('modalBtnCancel');
+    titleEl.textContent = 'Como o Viasoft está instalado?';
+    titleEl.style.color = 'var(--accent)';
+    bodyEl.textContent = 'Algumas máquinas têm uma pasta para cada lote (ex.: C:\\Viasoft para o 733 e C:\\ViasoftTMS para o 734); outras usam a mesma pasta para os dois.'
+        + (inst ? ` Nesta máquina encontramos ${inst.r733} e ${inst.r734}.` : '');
+    btnOk.textContent = 'Uma pasta para cada lote';
+    btnCancel.textContent = 'Uma pasta só';
+    btnCancel.style.display = 'block';
+    modal.style.display = 'flex';
+    const seguir = () => { btnCancel.textContent = 'Cancelar'; updateTutorial(2); };
+    btnOk.onclick = async () => {
+        modal.style.display = 'none';
+        await ligarPastasPorLote(inst);
+        seguir();
+    };
+    btnCancel.onclick = () => { modal.style.display = 'none'; seguir(); };
+}
+
 // ==== Perfil (lote 733 / 734) ====
 const DESCRICAO_PERFIL = { '733': 'Lote 733 · versão 4.0.x', '734': 'Lote 734 · versão 5.0.x' };
 
+// Os dois seletores de lote (tela Copiar dados e Configurações) andam juntos. Com uma pasta para cada lote,
+// a linha de baixo de cada botão mostra a pasta daquele lote em vez da versão.
 function atualizarSeletorPerfil() {
-    document.querySelectorAll('#perfilSwitch button').forEach(b => b.classList.toggle('active', b.dataset.perfil === perfilAtivo));
+    document.querySelectorAll('#perfilSwitch button, #perfilSwitchCfg button').forEach(b => {
+        const lote = b.dataset.perfil;
+        b.classList.toggle('active', lote === perfilAtivo);
+        const small = b.querySelector('small');
+        if (!small) return;
+        const raiz = pastasPorLote ? raizDoLote(lote === loteNosCampos ? lerCamposDestino() : destinosLote[lote]) : '';
+        small.textContent = raiz || (lote === '733' ? 'versão 4.0.x' : 'versão 5.0.x');
+        small.classList.toggle('pasta-lote', !!raiz);
+        small.title = raiz; // caminho inteiro, caso não caiba no botão
+    });
     const desc = document.getElementById('perfilDescricao');
     if (desc) desc.textContent = DESCRICAO_PERFIL[perfilAtivo] || '';
 }
@@ -792,19 +1037,19 @@ function trocarPerfil(novo, { persistir = true, silencioso = false } = {}) {
     if (novo !== '733' && novo !== '734') return;
     if (novo === perfilAtivo) { atualizarSeletorPerfil(); return; }
     perfilAtivo = novo;
-    atualizarSeletorPerfil();
+    mostrarDestinosDoLote(novo); // com uma pasta para cada lote, os destinos trocam junto
     if (persistir) {
         if (!fullConfig.GERAL) fullConfig.GERAL = {};
         fullConfig.GERAL.PERFIL_ATIVO = novo;
         window.api.saveConfigSection('GERAL', fullConfig.GERAL).catch(() => {});
     }
     renderLists(); // mostra só os itens do novo perfil (e os "Ambos")
-    if (!silencioso) appendLog(`Perfil ${novo} selecionado.`, LOG_COLORS.info, 'copiar');
+    if (!silencioso) appendLog(`Perfil ${novo} selecionado.` + (pastasPorLote && raizDoLote(lerCamposDestino()) ? ` Destino: ${raizDoLote(lerCamposDestino())}.` : ''), LOG_COLORS.info, 'copiar');
     checkBranchExeAge();
     mostrarAvisoPerfil();
 }
 
-document.querySelectorAll('#perfilSwitch button').forEach(b => b.addEventListener('click', () => trocarPerfil(b.dataset.perfil)));
+document.querySelectorAll('#perfilSwitch button, #perfilSwitchCfg button').forEach(b => b.addEventListener('click', () => trocarPerfil(b.dataset.perfil)));
 
 // ==== Helper: Memória da Última Cópia ====
 function applySavedSelection(ultimaCopia, { trocarPerfilSalvo = false } = {}) {
@@ -1108,7 +1353,7 @@ function toggleUILock(lock) {
 
     // Botões de Ação na Aba Principal
     document.getElementById('btnBuscarPath').disabled = lock;
-    document.querySelectorAll('#perfilSwitch button').forEach(b => b.disabled = lock);
+    document.querySelectorAll('#perfilSwitch button, #perfilSwitchCfg button').forEach(b => b.disabled = lock);
     const btnRepeat = document.getElementById('btnRepeatLastCopy');
     if (btnRepeat) btnRepeat.disabled = lock;
     document.querySelectorAll('.btn-icon').forEach(b => b.disabled = lock);
@@ -1490,6 +1735,14 @@ window.addClientRow = async () => {
     });
     
     renderLists(); markUnsaved();
+    const doOutroLote = files.map(f => f.split(/[\\/]/).pop())
+        .filter(n => clientList.some(c => c.Nome === n && c.Perfil && c.Perfil !== '*' && c.Perfil !== perfilAtivo));
+    if (doOutroLote.length > 0) {
+        const outro = perfilAtivo === '733' ? '734' : '733';
+        const msg = `${doOutroLote.join(', ')} ${doOutroLote.length === 1 ? 'foi' : 'foram'} para o Lote ${outro} (pelo nome). Troque o lote no topo para ${doOutroLote.length === 1 ? 'vê-lo' : 'vê-los'}.`;
+        appendLog(msg, LOG_COLORS.info, 'copiar');
+        document.getElementById('lblUnsaved').textContent = msg + ' Clique em Salvar Alterações.';
+    }
     if (newItems.length > 0) {
         pendingConfigs = pendingConfigs.concat(newItems);
         processNextPendingConfig();
@@ -1540,9 +1793,16 @@ window.cancelChanges = () => {
 window.saveConfig = async () => {
     if(!fullConfig.CAMINHOS) fullConfig.CAMINHOS = {};
     fullConfig.CAMINHOS.DE = document.getElementById('edtCaminhoBranch').value;
-    fullConfig.CAMINHOS.PASTA_CLIENT = document.getElementById('txtDestinoClientes').value;
-    fullConfig.CAMINHOS.PASTA_SERVER = document.getElementById('txtDestinoServidores').value;
-    fullConfig.CAMINHOS.PASTA_DADOS = document.getElementById('txtDestinoAtualizadores').value;
+    // Destinos: o 733 (ou a pasta única) nas chaves de sempre e o 734 nas chaves "_734"
+    guardarCamposNoLote();
+    if (!pastasPorLote) destinosLote['733'] = lerCamposDestino();
+    for (const k in CHAVES_DESTINO) {
+        fullConfig.CAMINHOS[CHAVES_DESTINO[k]] = destinosLote['733'][k] || '';
+        fullConfig.CAMINHOS[CHAVES_DESTINO[k] + '_734'] = destinosLote['734'][k] || '';
+    }
+    fullConfig.CAMINHOS.PASTAS_POR_LOTE = pastasPorLote ? '1' : '0';
+    notaPastasLote = '';
+    if (pastasPorLote) mostrarDestinosDoLote(perfilAtivo);
 
     fullConfig.APLICACOES_CLIENTE = montarSecaoClientes();
     fullConfig.APLICACOES_SERVIDORAS = montarSecaoServidores();
@@ -1850,6 +2110,12 @@ function mostrarLoteAutomatico(res, anterior) {
     title.className = 'age-warning-title';
     title.textContent = `Lote ${res.perfil} selecionado automaticamente: os executáveis desta pasta são da versão ${res.version}.`;
     box.appendChild(title);
+    if (pastasPorLote && raizDoLote(lerCamposDestino())) {
+        const destino = document.createElement('div');
+        destino.className = 'age-warning-hint';
+        destino.textContent = `Os arquivos vão para ${raizDoLote(lerCamposDestino())}.`;
+        box.appendChild(destino);
+    }
     const voltar = document.createElement('button');
     voltar.className = 'btn-secondary age-warning-action';
     voltar.textContent = `Voltar para ${anterior}`;
@@ -1970,7 +2236,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const bb = document.getElementById('modalBitbucket');
         if (bb) bb.style.display = 'none';
         document.getElementById('modalSettings').style.display = 'flex';
-        if (tutorialStep === 1) updateTutorial(2);
+        if (tutorialStep === 1) perguntarInstalacaoNoTutorial(); // depois segue para o passo 2
     });
     document.getElementById('btnCloseSettings').addEventListener('click', () => {
         document.getElementById('modalSettings').style.display = 'none';

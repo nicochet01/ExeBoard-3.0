@@ -158,6 +158,7 @@ pub fn run() {
             crate::bitbucket::pr_base_branch,
             crate::bitbucket::check_bitbucket_token,
             crate::ui_cmds::folder_open_in_explorer,
+            crate::ui_cmds::procurar_instalacoes_viasoft,
         ])
         .setup(|app| {
             log_info(&format!("Versão: {}", app.package_info().version));

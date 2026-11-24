@@ -75,6 +75,7 @@
                             </div>
                             <button class="btn-secondary" id="btnBuscarPath"><span class="i s i-folder" aria-hidden="true"></span>Procurar</button>
                         </div>
+                        <div id="pastaLoteAviso" class="age-warning info" style="display:none;"></div>
                         <div id="branchPathWarning" class="age-warning" style="display:none;"></div>
                         <div id="branchAgeWarning" class="age-warning" style="display:none;"></div>
                         <div id="branchProfileWarning" class="age-warning" style="display:none;"></div>
@@ -408,7 +409,14 @@
                     <h1>Configurações</h1>
                     <p>Defina as pastas de destino e quais executáveis aparecem na tela de cópia.</p>
                 </div>
-                <button class="btn-icon-sm btn-close" id="btnCloseSettings" title="Fechar"><span class="i i-x" aria-hidden="true"></span></button>
+                <div class="head-acoes">
+                    <!-- O mesmo seletor de lote da tela Copiar dados: filtra as listas abaixo e, com uma pasta para cada lote, troca os caminhos -->
+                    <div class="segmented segmented-lg" id="perfilSwitchCfg" role="group" aria-label="Lote exibido nas configurações">
+                        <button type="button" data-perfil="733" title="Mostrar os itens do lote 733"><b>Lote 733</b><small>versão 4.0.x</small></button>
+                        <button type="button" data-perfil="734" title="Mostrar os itens do lote 734"><b>Lote 734</b><small>versão 5.0.x</small></button>
+                    </div>
+                    <button class="btn-icon-sm btn-close" id="btnCloseSettings" title="Fechar"><span class="i i-x" aria-hidden="true"></span></button>
+                </div>
             </header>
             <div class="screen-body">
                 <div class="glass-group pref-card">
@@ -417,6 +425,12 @@
                         <span class="checkmark"></span>
                         <span>Rodar em segundo plano (minimizar para bandeja)</span>
                     </label>
+                    <label class="custom-checkbox">
+                        <input type="checkbox" id="chkPastasPorLote">
+                        <span class="checkmark"></span>
+                        <span>Tenho uma pasta para cada lote <span class="pref-exemplo">(ex.: C:\Viasoft e C:\ViasoftTMS)</span></span>
+                    </label>
+                    <div class="pref-hint" id="pastasPorLoteHint" style="display:none;"></div>
                 </div>
                 <div class="panels-grid settings-grid">
                     <div class="column-group glass-group">

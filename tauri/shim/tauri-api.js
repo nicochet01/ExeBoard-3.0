@@ -44,6 +44,7 @@
         prBaseBranch: (config) => invoke('pr_base_branch', { config }),
         checkBitbucketToken: (config) => invoke('check_bitbucket_token', { config }),
         folderOpenInExplorer: (caminho) => invoke('folder_open_in_explorer', { caminho }),
+        procurarInstalacoesViasoft: (pastaMae, exes) => invoke('procurar_instalacoes_viasoft', { pastaMae, exes }),
 
         // Cópia
         buildQueue: (data) => invoke('build_queue', { reqs: data.reqs, branchRoot: data.branchRoot }),

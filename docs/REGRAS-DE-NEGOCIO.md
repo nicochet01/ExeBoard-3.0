@@ -108,11 +108,15 @@ GERAL:
   TEMA             "dark" | "light"            (padrão dark)
   TUTORIAL_CONCLUIDO "1"                        (ausente = tutorial ainda não concluído)
   PERFIL_ATIVO     "733" | "734"                (inválido/ausente → 734)
+  AVISO_PASTAS_LOTE "nao"                       (a pessoa respondeu "Não, uso uma pasta só" ao aviso de 734 em outra pasta)
 CAMINHOS:
   DE               pasta da branch (última usada)
-  PASTA_CLIENT     destino dos executáveis clientes
-  PASTA_SERVER     destino dos executáveis servidores
-  PASTA_DADOS      raiz dos .cds
+  PASTA_CLIENT     destino dos executáveis clientes   (com uma pasta para cada lote: do 733)
+  PASTA_SERVER     destino dos executáveis servidores (idem)
+  PASTA_DADOS      raiz dos .cds                      (idem)
+  PASTAS_POR_LOTE  "1" = uma pasta para cada lote | "0"/ausente = uma pasta só para os dois lotes
+  PASTA_CLIENT_734, PASTA_SERVER_734, PASTA_DADOS_734   destinos do 734 (lidos só com PASTAS_POR_LOTE = "1";
+                   continuam gravados ao desligar, para religar sem perder)
 APLICACOES_CLIENTE:
   Count, Cliente{i}, SubDiretorios{i} (opcional), Perfil{i} (opcional)
 APLICACOES_SERVIDORAS:
@@ -177,6 +181,24 @@ Conteúdo atual:
   as marcações da última cópia são restauradas **sem** trocar o perfil (vale o perfil em uso). O botão só aparece depois que
   existe uma última cópia.
 - Etiqueta de perfil nas listas de configuração: chips `733` (âmbar), `734` (verde), `Ambos` (cinza). Serviços puros mostram "Serviço Nativo" (sem chip de perfil e sem lápis).
+- **Pastas de destino por lote** (para quem tem uma instalação para cada lote, ex.: `C:\Viasoft` = 733 e `C:\ViasoftTMS` = 734):
+  - Liga na caixa **"Tenho uma pasta para cada lote"** das Configurações (`CAMINHOS.PASTAS_POR_LOTE`). Desligada (padrão) = tudo como antes: os mesmos três destinos para os dois lotes.
+  - Ligada: os três campos de destino passam a mostrar os caminhos **do lote ativo** e trocam junto com o lote — no seletor da tela inicial, no seletor das Configurações,
+    na troca automática pela versão da branch e no Repetir última cópia. Toda a cópia (e o que mais usa os destinos) lê esses campos, então vai para a pasta do lote ativo.
+    Editar o caminho de um lote, trocar de lote e voltar mantém as edições de cada um até Salvar/Cancelar.
+  - Indicações visuais (só com a caixa ligada): a linha de baixo de cada botão do seletor mostra a **pasta do lote** (a pasta acima de `Client`, cortada com "…" se não couber, inteira na dica)
+    em vez da versão; os campos de destino ganham uma faixa na cor do lote; a dica embaixo da caixa diz de qual lote são os caminhos e a lista; o log da troca diz
+    "Perfil N selecionado. Destino: C:\…"; o aviso da troca automática acrescenta "Os arquivos vão para C:\…".
+  - **Ao ligar**, o ExeBoard procura instalações lado a lado (comando `procurar_instalacoes_viasoft`: pastas irmãs da instalação atual cujo nome começa com "Viasoft",
+    olhando os exes de cliente em `Client` e um nível abaixo). A do **734** é a que tem exe cliente do 734 (lote pelo nome, ou `AgroX.exe`) e **nenhum** do 733; a do **733** tem exe do 733.
+    Achando as duas, o lote que ainda não tinha caminho é preenchido trocando a raiz (`C:\Viasoft\Client` → `C:\ViasoftTMS\Client`), e a dica avisa para conferir e salvar.
+    Se os caminhos de hoje já eram da instalação do 734, eles ficam no 734 e o 733 é que é preenchido. Sem achar, o 734 começa com os mesmos caminhos do 733 (a dica pede para trocar).
+  - **Desligar** volta à pasta única com os caminhos do **733**; os do 734 ficam gravados para quando ligar de novo.
+  - **Aviso na tela inicial** (para quem já usa e está com uma pasta só): na abertura, se a procura acima achar o 734 instalado em outra pasta, aparece embaixo do campo da Branch
+    "O Lote 734 parece estar instalado em C:\…" com **Usar uma pasta para cada lote** (abre as Configurações com a caixa ligada e os caminhos preenchidos; falta Salvar)
+    e **Não, uso uma pasta só** (grava `GERAL.AVISO_PASTAS_LOTE = "nao"` e não aparece mais). Não aparece durante o tutorial nem sem destinos configurados.
+  - **Serviços**: nada muda — os servidores marcados (inclusive os "Ambos", como AgroApi e AgroJobs) continuam sendo parados antes da cópia e religados no fim,
+    pelo nome do serviço do Windows, seja qual for a pasta de onde ele roda.
 - **Detecção de versão (backend)** — `get-branch-version`: lê o **FileVersion** de até **4** exes da pasta (os cadastrados,
   em qualquer perfil), pulando os cuja versão não indica lote (ex.: stub `1.0.0.0`); `major 4 → 733`, `major 5 → 734`,
   outro → sem perfil. Resultado `{version, file, perfil}`; cache por `caminho|mtime|tamanho`. Hoje é feita via PowerShell
@@ -386,7 +408,10 @@ nome depois do caminho para ver as sugestões, ou use o botão Procurar."
 
 _Abre pelo item **Configurações** do menu lateral, ocupando a área ao lado do menu; a barra de ação fixa tem **Usar configuração padrão / Remover Selecionados / Cancelar Alterações / Salvar Alterações** e o aviso de alterações não salvas. Em cada coluna, os botões de adicionar ficam logo abaixo do campo de caminho (antes da lista)._
 
-- **Preferências Gerais**: "Rodar em segundo plano (minimizar para bandeja)" → `GERAL.HABILITAR_TRAY`.
+- **Preferências Gerais**: "Rodar em segundo plano (minimizar para bandeja)" → `GERAL.HABILITAR_TRAY`; **"Tenho uma pasta para cada lote"** → `CAMINHOS.PASTAS_POR_LOTE` (seção 4).
+- **Seletor de lote no topo** (o mesmo da tela inicial, os dois andam juntos e trocar aqui troca o lote ativo): as listas de **Executáveis clientes** e **Servidores e serviços**
+  mostram só os itens do lote escolhido e os "Ambos" (a lista de Pastas dos .cds não tem lote e aparece sempre). Com uma pasta para cada lote, troca também os três caminhos.
+  Exe cliente adicionado que pelo nome é do **outro** lote sai da lista em exibição: o rodapé e o log avisam "X foi para o Lote N (pelo nome). Troque o lote no topo para vê-lo.".
 - Três colunas, cada uma com **campo de caminho + lupa** (diálogo de pasta) e lista com caixas de exclusão:
   - **Gerenciar Pastas dos .cds** (raiz `PASTA_DADOS`, placeholder "Ex: C:\Viasoft\Dados") — botão **Adicionar Pasta dos .cds**.
   - **Gerenciar Executáveis Clientes** (`PASTA_CLIENT`, "Ex: C:\Viasoft\Client") — botão **Adicionar Exes**.
@@ -419,7 +444,8 @@ _Abre pelo item **Configurações** do menu lateral, ocupando a área ao lado do
 - Botões do cartão: passo 1 → **Usar configuração padrão** (aplica o padrão e **pula para o passo 9**); qualquer passo → **Pular tutorial**; passo 9 → **Continuar**; passo 10 → **Entendi**.
   Encerrar/pular grava `TUTORIAL_CONCLUIDO = '1'` (não reaparece).
 - Passos (os textos exatos estão em `renderer.js`, função `updateTutorialLogic`, e **não mudam na migração**):
-  1. Abrir Configurações. 2. Pasta raiz dos Dados (`.cds`). 3. Pasta dos executáveis clientes (ex.: `C:\Viasoft\Client`). 4. Pasta dos executáveis servidores (ex.: `C:\Viasoft\Server`).
+  1. Abrir Configurações — ao abrir, antes do passo 2, a pergunta "**Como o Viasoft está instalado?**" (**Uma pasta para cada lote** liga a caixa da seção 4, já preenchendo os
+     caminhos quando acha as duas instalações; **Uma pasta só** segue como antes). 2. Pasta raiz dos Dados (`.cds`). 3. Pasta dos executáveis clientes (ex.: `C:\Viasoft\Client`). 4. Pasta dos executáveis servidores (ex.: `C:\Viasoft\Server`).
   5. Adicionar ≥ 1 Pasta dos .cds. 6. Adicionar ≥ 1 executável cliente. 7. Adicionar ≥ 1 executável servidor. 8. **Salvar**.
   9. Pasta da branch (campo vem preenchido com a pasta ERP — se existir na máquina — editável, com foco, e já abre as sugestões; digitar o início do nome da branch ou usar Procurar). 10. Explica o botão Copiar Dados (clicar nele só encerra o tutorial).
 - **Avanço automático** dos passos 2–4 ao escolher a pasta **ou** digitar > 3 caracteres; 5–7 quando a lista passa a ter ≥ 1 item. Passos já cumpridos são **pulados** (útil ao rever o tutorial).

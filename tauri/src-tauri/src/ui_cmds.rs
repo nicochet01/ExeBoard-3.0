@@ -174,3 +174,45 @@ pub async fn folder_open_in_explorer(caminho: Option<String>) -> Result<bool, St
     let aberta = out.stdout.lines().map(|l| norm_path(l.trim())).any(|p| !p.is_empty() && (p == alvo || p.starts_with(&format!("{alvo}\\"))));
     Ok(aberta)
 }
+
+/// Procura as instalações do Viasoft que ficam ao lado umas das outras (ex.: C:\Viasoft e C:\ViasoftTMS).
+/// Olha as pastas de `pasta_mae` cujo nome começa com "Viasoft" e, em cada uma, quais dos `exes` existem dentro de
+/// `Client` (na própria pasta ou numa subpasta, ex.: Client\Agro\AgroX.exe). Devolve `[{ raiz, exes: [...] }]`
+/// só das pastas que têm algum dos exes. A tela usa isso para sugerir uma pasta para cada lote.
+#[tauri::command]
+pub async fn procurar_instalacoes_viasoft(pasta_mae: String, exes: Vec<String>) -> Result<Vec<Value>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mae = std::path::PathBuf::from(pasta_mae.trim());
+        let Ok(rd) = std::fs::read_dir(&mae) else { return vec![] };
+        let procurados: Vec<String> = exes.iter().map(|e| e.trim().to_lowercase()).filter(|e| !e.is_empty()).collect();
+        let mut achadas = Vec::new();
+        for e in rd.flatten() {
+            let nome = e.file_name().to_string_lossy().to_lowercase();
+            if !nome.starts_with("viasoft") || !e.path().is_dir() {
+                continue;
+            }
+            let client = e.path().join("Client");
+            // a própria pasta Client e as subpastas dela (um nível): é onde ficam os exes dos clientes
+            let mut pastas = vec![client.clone()];
+            if let Ok(sub) = std::fs::read_dir(&client) {
+                pastas.extend(sub.flatten().map(|s| s.path()).filter(|p| p.is_dir()));
+            }
+            let mut encontrados: Vec<String> = Vec::new();
+            for p in &pastas {
+                let Ok(arqs) = std::fs::read_dir(p) else { continue };
+                for a in arqs.flatten() {
+                    let n = a.file_name().to_string_lossy().into_owned();
+                    if procurados.contains(&n.to_lowercase()) && !encontrados.iter().any(|x| x.eq_ignore_ascii_case(&n)) {
+                        encontrados.push(n);
+                    }
+                }
+            }
+            if !encontrados.is_empty() {
+                achadas.push(json!({ "raiz": path_str(&e.path()), "exes": encontrados }));
+            }
+        }
+        achadas
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
