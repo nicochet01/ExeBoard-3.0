@@ -501,6 +501,12 @@ _Abre pelo item **Configurações** do menu lateral, ocupando a área ao lado do
 
 ## 14. Atualização automática e instalação [BACK + build]
 
+- **Novidades da versão** [FRONT]: na primeira abertura depois de uma atualização, a janela "Novidades da versão X" (botão **Entendi**) lista em poucos tópicos o que mudou.
+  O texto fica no próprio app (`NOVIDADES` em `renderer.js`, uma entrada por versão, a mais nova no topo — **acrescentar a cada release**).
+  `GERAL.VERSAO_VISTA` guarda a última versão já mostrada (sem o sufixo: "3.1.3-teste" conta como "3.1.3"); quem pulou versões vê as de todas, em "Novidades do ExeBoard".
+  Sem `VERSAO_VISTA` (veio de antes desta janela) mostra só a versão atual. **Não aparece na primeira instalação** (vai o tutorial), só grava a versão.
+  Em **Sobre e ajuda → Ver novidades** dá para rever as últimas 3 versões.
+
 - Ao ficar pronta a janela, verifica atualizações em silêncio no **GitHub Releases** (`nicochet01/ExeBoard-3.0`). Sem diff diferencial, sem downgrade, sem web installer.
 - Ao baixar: evento `update-downloaded` → modal "**Nova Atualização Disponível!**" com "(de vA para vB)… Deseja reiniciar a aplicação agora para aplicar a atualização?" → **Mais Tarde** / **Reiniciar e Atualizar**.
 - Reiniciar (`restart-app`): marca saída real, destrói a bandeja, fecha as janelas, espera 1 s (libera locks) e instala (**instalação não silenciosa, reabre o app depois**).

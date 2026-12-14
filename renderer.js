@@ -547,7 +547,61 @@ async function classificarItensSemPerfil() {
     }
 }
 
-// ==== Setup Inicial ====
+// ==== Novidades da versão ====
+// Na primeira abertura depois de uma atualização, uma janela curta mostra o que mudou nas versões que a pessoa ainda
+// não viu. GERAL.VERSAO_VISTA guarda a última versão cujas novidades já foram mostradas. Na primeira instalação não
+// aparece (a pessoa vai fazer o tutorial). A cada versão nova, acrescente a entrada dela no TOPO desta lista.
+const NOVIDADES = [
+    { versao: '3.1.3', itens: [
+        ['Uma pasta para cada lote', 'se o 733 e o 734 ficam em pastas diferentes (ex.: C:\\Viasoft e C:\\ViasoftTMS), marque "Tenho uma pasta para cada lote" nas Configurações: a cópia vai para a pasta do lote escolhido.'],
+        ['Configurações por lote', 'o seletor 733/734 agora também fica nas Configurações e mostra só os executáveis e serviços do lote escolhido.'],
+    ] },
+    { versao: '3.1.2', itens: [
+        ['Nova interface', 'menu lateral, barra de ação fixa e log recolhido.'],
+        ['Lote automático', 'o 733/734 muda sozinho conforme a versão dos executáveis da branch escolhida.'],
+        ['Cópia mais rápida', 'arquivos iguais aos da branch não são copiados de novo.'],
+        ['Extrator Cloud', 'continua na tela depois de extrair, preenche a branch base pelo pull request e avisa quando o API Token precisa ser trocado.'],
+    ] },
+];
+let versaoDoApp = '';
+const versaoBase = (v) => String(v || '').trim().replace(/^v/i, '').split(/[-+]/)[0]; // "3.1.3-teste" -> "3.1.3"
+function compararVersao(a, b) {
+    const x = versaoBase(a).split('.').map(n => parseInt(n, 10) || 0);
+    const y = versaoBase(b).split('.').map(n => parseInt(n, 10) || 0);
+    for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0); }
+    return 0;
+}
+
+function mostrarNovidades(entradas) {
+    if (!entradas || !entradas.length) return false;
+    const esc = (t) => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = entradas.map(e =>
+        (entradas.length > 1 ? `<div class="novidades-versao">Versão ${esc(e.versao)}</div>` : '') +
+        '<ul class="novidades-lista">' + e.itens.map(([t, d]) => `<li><b>${esc(t)}:</b> ${esc(d)}</li>`).join('') + '</ul>'
+    ).join('');
+    showCustomModal(entradas.length > 1 ? 'Novidades do ExeBoard' : `Novidades da versão ${entradas[0].versao}`, html, 'info', true);
+    document.getElementById('modalBtnOk').textContent = 'Entendi';
+    return true;
+}
+
+async function verificarNovidades(versaoAtual, primeiraInstalacao) {
+    const atual = versaoBase(versaoAtual);
+    if (!atual) return;
+    if (!fullConfig.GERAL) fullConfig.GERAL = {};
+    const vista = fullConfig.GERAL.VERSAO_VISTA;
+    if (vista && compararVersao(vista, atual) >= 0) return;
+    if (!primeiraInstalacao) {
+        // Sem VERSAO_VISTA = veio de uma versão anterior a esta janela: mostra só as novidades da versão atual
+        mostrarNovidades(NOVIDADES.filter(n => compararVersao(n.versao, atual) <= 0
+            && (vista ? compararVersao(n.versao, vista) > 0 : compararVersao(n.versao, atual) === 0)));
+    }
+    fullConfig.GERAL.VERSAO_VISTA = atual;
+    try { await window.api.saveConfigSection('GERAL', fullConfig.GERAL); } catch (e) { /* mostra de novo na próxima, sem problema */ }
+}
+
+// "Ver novidades" (Sobre e ajuda): as últimas versões
+window.verNovidades = () => mostrarNovidades(NOVIDADES.slice(0, 3));
+
 // ==== Setup Inicial ====
 async function init() {
     if(!window.api) return;
@@ -560,6 +614,7 @@ async function init() {
         if (verEl) verEl.textContent = ver;
         const verMenu = document.getElementById('side-version');
         if (verMenu) verMenu.textContent = 'v' + ver;
+        versaoDoApp = ver;
         appendLog(`Versão detectada no renderer: ${ver}`, '#89b4fa', 'copiar');
     }
     
@@ -669,10 +724,12 @@ async function init() {
     applyTheme(savedTheme);
 
     // Detecção de primeira vez (nenhum exe/serviço configurado e tutorial ainda não concluído/pulado)
-    if (clientList.length === 0 && serverList.length === 0 && bdList.length === 0
-        && fullConfig.GERAL?.TUTORIAL_CONCLUIDO !== '1') {
+    const primeiraVez = clientList.length === 0 && serverList.length === 0 && bdList.length === 0
+        && fullConfig.GERAL?.TUTORIAL_CONCLUIDO !== '1';
+    if (primeiraVez) {
         updateTutorial(1);
     }
+    verificarNovidades(versaoDoApp, primeiraVez); // depois de uma atualização: o que mudou
 
     // Se a pasta da Branch já veio preenchida da última sessão, confere a idade dos executáveis
     checkBranchExeAge();

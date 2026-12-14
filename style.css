@@ -2209,6 +2209,30 @@ body.light-theme .help-icon::after {
     font-size: 0.78rem;
 }
 
+/* Novidades da versão (janela depois de uma atualização e botão em Sobre e ajuda) */
+.novidades-lista {
+    margin: 6px 0 0 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.novidades-lista b,
+.novidades-versao {
+    color: var(--text-primary);
+}
+
+.novidades-versao {
+    font-weight: 700;
+    margin-top: 10px;
+}
+
+.help-acoes {
+    display: flex;
+    gap: 8px;
+    flex: none;
+}
+
 /* Pastas por lote: caixa nas Configurações, seletor de lote no topo e faixa na cor do lote nos caminhos */
 .pref-card {
     display: flex;
